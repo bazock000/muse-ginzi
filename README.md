@@ -11,4 +11,5 @@
 ## メモ一覧
 
 <!-- MEMOS:START -->
+- [はじめてのメモ](memos/2026-12-01-first-memo.md)
 <!-- MEMOS:END -->
