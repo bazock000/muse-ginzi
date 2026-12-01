@@ -1,0 +1,72 @@
+name: Memos
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'memos/**/*.md'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check memos
+        run: |
+          python3 -c "
+          import pathlib, sys
+          files = sorted(pathlib.Path('memos').glob('*.md'))
+          files = [f for f in files if f.name != '_template.md']
+          for f in files:
+              if f.stat().st_size == 0:
+                  print(f'empty memo: {f}')
+                  sys.exit(1)
+          print(f'checked {len(files)} memo(s)')
+          "
+      - name: Update index in README
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          memos = sorted(pathlib.Path('memos').glob('*.md'))
+          memos = [p for p in memos if p.name != '_template.md']
+          lines = []
+          for p in memos:
+              title = p.stem
+              for line in p.read_text(encoding='utf-8').splitlines():
+                  if line.startswith('# '):
+                      title = line[2:].strip()
+                      break
+              lines.append(f"- [{title}]({p.as_posix()})")
+          body = "\n".join(lines) if lines else "_まだメモはありません_"
+          readme = pathlib.Path('README.md')
+          text = readme.read_text(encoding='utf-8')
+          new_text, n = re.subn(
+              r"(<!-- MEMOS:START -->).*?(<!-- MEMOS:END -->)",
+              lambda m: f"{m.group(1)}\n{body}\n{m.group(2)}",
+              text,
+              flags=re.DOTALL,
+          )
+          if n == 0:
+              raise SystemExit('MEMOS markers not found in README.md')
+          if new_text != text:
+              readme.write_text(new_text, encoding='utf-8')
+              print('README updated')
+          else:
+              print('README already up to date')
+          PY
+      - name: Commit updated README
+        run: |
+          if git diff --quiet README.md; then
+            echo "no changes"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "Update memo index [skip ci]"
+          git push
